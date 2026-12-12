@@ -31,7 +31,8 @@ import { DB } from "../../../data/constants";
 const LIMIT = 10;
 
 export default function Versions({ open, title, setTitle }) {
-  const { gistId, setGistId, version, setVersion } = useContext(IdContext);
+  const { gistId, setGistId, version, setVersion, saveDiagram } =
+    useContext(IdContext);
   const { areas, setAreas } = useAreas();
   const { setLayout } = useLayout();
   const { database, tables, relationships, setTables, setRelationships } =
@@ -137,13 +138,13 @@ export default function Versions({ open, title, setTitle }) {
   );
 
   const getRevisions = useCallback(
-    async (cursorParam) => {
+    async (cursorParam, id = gistId) => {
       try {
-        if (!gistId) return;
+        if (!id) return;
 
         setIsLoading(true);
 
-        const cached = cacheRef[gistId];
+        const cached = cacheRef[id];
         if (cached && !cursorParam) {
           setVersions(cached.versions);
           setCursor(cached.cursor);
@@ -153,7 +154,7 @@ export default function Versions({ open, title, setTitle }) {
         }
 
         const res = await getCommitsWithFile(
-          gistId,
+          id,
           VERSION_FILENAME,
           LIMIT,
           cursorParam,
@@ -165,7 +166,7 @@ export default function Versions({ open, title, setTitle }) {
         setHasMore(res.pagination.hasMore);
         setCursor(res.pagination.cursor);
 
-        cacheRef[gistId] = {
+        cacheRef[id] = {
           versions: newVersions,
           cursor: res.pagination.cursor,
           hasMore: res.pagination.hasMore,
@@ -216,17 +217,22 @@ export default function Versions({ open, title, setTitle }) {
         Toast.info(t("no_changes_to_record"));
         return;
       }
+      let id = gistId;
       if (gistId) {
         await patch(gistId, VERSION_FILENAME, diagramToString());
       } else {
-        const id = await create(VERSION_FILENAME, diagramToString());
+        id = await create(VERSION_FILENAME, diagramToString());
         setGistId(id);
       }
 
-      delete cacheRef[gistId];
+      // Persist the gist association with the diagram right away so the
+      // version list survives a page refresh, regardless of autosave.
+      await saveDiagram?.({ gistId: id });
+
+      delete cacheRef[id];
       saveCache(cacheRef);
 
-      await getRevisions();
+      await getRevisions(null, id);
     } catch (e) {
       Toast.error(t("failed_to_record_version"));
     } finally {

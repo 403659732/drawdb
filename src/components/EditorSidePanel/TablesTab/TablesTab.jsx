@@ -1,6 +1,10 @@
 import { memo, useContext } from "react";
 import { Collapse, Button } from "@douyinfe/semi-ui";
-import { IconEyeOpened, IconEyeClosed } from "@douyinfe/semi-icons";
+import {
+  IconEyeOpened,
+  IconEyeClosed,
+  IconMapPinStroked,
+} from "@douyinfe/semi-icons";
 import { IconPlus } from "@douyinfe/semi-icons";
 import {
   useSelect,
@@ -92,8 +96,30 @@ const TableListItem = memo(function TableListItem({ table }) {
   const { layout } = useLayout();
   const { updateTable } = useContext(DiagramActionsContext);
   const { setUndoStack, setRedoStack } = useContext(UndoRedoActionsContext);
+  const { setTransform } = useContext(TransformActionsContext);
+  const { setSelectedElement, setBulkSelectedElements } = useSelect();
   const { settings } = useSettings();
   const { t } = useTranslation();
+
+  const locateTable = (e) => {
+    e.stopPropagation();
+    if (table.hidden) return;
+    setBulkSelectedElements([
+      {
+        id: table.id,
+        type: ObjectType.TABLE,
+        initialCoords: { x: table.x, y: table.y },
+        currentCoords: { x: table.x, y: table.y },
+      },
+    ]);
+    setSelectedElement((prev) => ({
+      ...prev,
+      element: ObjectType.TABLE,
+      id: table.id,
+      open: false,
+    }));
+    setTransform({ pan: getTableCenter(table, settings.showComments) });
+  };
 
   const toggleTableVisibility = (e) => {
     e.stopPropagation();
@@ -136,6 +162,14 @@ const TableListItem = memo(function TableListItem({ table }) {
                 </div>
               )}
             </div>
+            <Button
+              size="small"
+              theme="borderless"
+              type="tertiary"
+              onClick={locateTable}
+              icon={<IconMapPinStroked />}
+              className="me-1"
+            />
             <Button
               size="small"
               theme="borderless"

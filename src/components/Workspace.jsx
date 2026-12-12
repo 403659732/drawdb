@@ -49,6 +49,7 @@ export const IdContext = createContext({
   setGistId: () => {},
   version: "",
   setVersion: () => {},
+  saveDiagram: async () => {},
 });
 
 const SIDEPANEL_MIN_WIDTH = 374;
@@ -113,11 +114,11 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
   };
 
   const buildCloudPayload = useCallback(
-    (targetId) => ({
+    (targetId, gistIdOverride = gistId) => ({
       diagramId: targetId,
       database,
       name: title,
-      gistId: gistId ?? "",
+      gistId: gistIdOverride ?? "",
       lastModified: new Date(),
       tables,
       references: relationships,
@@ -146,117 +147,123 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
     ],
   );
 
-  const save = useCallback(async () => {
-    if (searchParams.has("shareId")) {
-      searchParams.delete("shareId");
-      setSearchParams(searchParams, { replace: true });
-    }
-
-    if (cloudOnly && diagramSource !== "local") {
-      const isNew =
-        !loadedDiagramId || loadedDiagramId === "blank" || isTemplate;
-      const targetId = isNew
-        ? (pendingNewIdRef.current ??= uuidv4())
-        : loadedDiagramId;
-      try {
-        await extensions.cloudSave(buildCloudPayload(targetId), { isNew });
-        if (isNew) {
-          pendingNewIdRef.current = null;
-          navigate(`/editor/diagrams/${targetId}`, { replace: true });
-        }
-        setSaveState(State.SAVED);
-        setLastSaved(new Date().toLocaleString());
-      } catch (err) {
-        console.warn("cloud autosave failed:", err);
-        if (err?.response?.status === 402) {
-          setSaveState(State.NONE);
-          navigate("/checkout?tier=solo_pro");
-          return;
-        }
-        setSaveState(State.ERROR);
+  const save = useCallback(
+    async (options = {}) => {
+      if (searchParams.has("shareId")) {
+        searchParams.delete("shareId");
+        setSearchParams(searchParams, { replace: true });
       }
-      return;
-    }
 
-    if (isTemplate || (!loadedDiagramId && !isTemplate && !isDiagram)) {
-      const diagramId = uuidv4();
-      await db.diagrams
-        .add({
-          diagramId,
-          database: database,
-          name: title,
-          gistId: gistId ?? "",
-          lastModified: new Date(),
-          tables: tables,
-          references: relationships,
-          notes: notes,
-          areas: areas,
-          views: views,
-          sqlHeader: sqlHeader,
-          pan: transform.pan,
-          zoom: transform.zoom,
-          loadedFromGistId: loadedFromGistId,
-          ...(databases[database].hasEnums && { enums: enums }),
-          ...(databases[database].hasTypes && { types: types }),
-        })
-        .then(() => {
-          navigate(`/editor/diagrams/${diagramId}`, { replace: true });
+      if (cloudOnly && diagramSource !== "local") {
+        const isNew =
+          !loadedDiagramId || loadedDiagramId === "blank" || isTemplate;
+        const targetId = isNew
+          ? (pendingNewIdRef.current ??= uuidv4())
+          : loadedDiagramId;
+        try {
+          await extensions.cloudSave(
+            buildCloudPayload(targetId, options.gistId),
+            { isNew },
+          );
+          if (isNew) {
+            pendingNewIdRef.current = null;
+            navigate(`/editor/diagrams/${targetId}`, { replace: true });
+          }
           setSaveState(State.SAVED);
           setLastSaved(new Date().toLocaleString());
-        });
-    } else {
-      await db.diagrams
-        .where("diagramId")
-        .equals(loadedDiagramId)
-        .modify({
-          database: database,
-          name: title,
-          lastModified: new Date(),
-          tables: tables,
-          references: relationships,
-          notes: notes,
-          areas: areas,
-          views: views,
-          sqlHeader: sqlHeader,
-          gistId: gistId ?? "",
-          pan: transform.pan,
-          zoom: transform.zoom,
-          loadedFromGistId: loadedFromGistId,
-          ...(databases[database].hasEnums && { enums: enums }),
-          ...(databases[database].hasTypes && { types: types }),
-        })
-        .then(() => {
-          setSaveState(State.SAVED);
-          setLastSaved(new Date().toLocaleString());
-        });
-    }
-  }, [
-    cloudOnly,
-    diagramSource,
-    buildCloudPayload,
-    extensions,
-    searchParams,
-    setSearchParams,
-    tables,
-    relationships,
-    notes,
-    areas,
-    views,
-    sqlHeader,
-    types,
-    title,
-    transform,
-    setSaveState,
-    setLastSaved,
-    database,
-    enums,
-    gistId,
-    loadedFromGistId,
-    isDiagram,
-    isTemplate,
-    loadedDiagramId,
-    navigate,
-  ]);
+        } catch (err) {
+          console.warn("cloud autosave failed:", err);
+          if (err?.response?.status === 402) {
+            setSaveState(State.NONE);
+            navigate("/checkout?tier=solo_pro");
+            return;
+          }
+          setSaveState(State.ERROR);
+        }
+        return;
+      }
+
+      if (isTemplate || (!loadedDiagramId && !isTemplate && !isDiagram)) {
+        const diagramId = uuidv4();
+        await db.diagrams
+          .add({
+            diagramId,
+            database: database,
+            name: title,
+            gistId: options.gistId ?? gistId ?? "",
+            lastModified: new Date(),
+            tables: tables,
+            references: relationships,
+            notes: notes,
+            areas: areas,
+            views: views,
+            sqlHeader: sqlHeader,
+            pan: transform.pan,
+            zoom: transform.zoom,
+            loadedFromGistId: loadedFromGistId,
+            ...(databases[database].hasEnums && { enums: enums }),
+            ...(databases[database].hasTypes && { types: types }),
+          })
+          .then(() => {
+            navigate(`/editor/diagrams/${diagramId}`, { replace: true });
+            setSaveState(State.SAVED);
+            setLastSaved(new Date().toLocaleString());
+          });
+      } else {
+        await db.diagrams
+          .where("diagramId")
+          .equals(loadedDiagramId)
+          .modify({
+            database: database,
+            name: title,
+            lastModified: new Date(),
+            tables: tables,
+            references: relationships,
+            notes: notes,
+            areas: areas,
+            views: views,
+            sqlHeader: sqlHeader,
+            gistId: options.gistId ?? gistId ?? "",
+            pan: transform.pan,
+            zoom: transform.zoom,
+            loadedFromGistId: loadedFromGistId,
+            ...(databases[database].hasEnums && { enums: enums }),
+            ...(databases[database].hasTypes && { types: types }),
+          })
+          .then(() => {
+            setSaveState(State.SAVED);
+            setLastSaved(new Date().toLocaleString());
+          });
+      }
+    },
+    [
+      cloudOnly,
+      diagramSource,
+      buildCloudPayload,
+      extensions,
+      searchParams,
+      setSearchParams,
+      tables,
+      relationships,
+      notes,
+      areas,
+      views,
+      sqlHeader,
+      types,
+      title,
+      transform,
+      setSaveState,
+      setLastSaved,
+      database,
+      enums,
+      gistId,
+      loadedFromGistId,
+      isDiagram,
+      isTemplate,
+      loadedDiagramId,
+      navigate,
+    ],
+  );
 
   const moveToCloud = useCallback(async () => {
     if (typeof extensions.cloudSave !== "function" || !loadedDiagramId) return;
@@ -551,7 +558,9 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
 
   return (
     <div className="h-full flex flex-col overflow-hidden theme">
-      <IdContext.Provider value={{ gistId, setGistId, version, setVersion }}>
+      <IdContext.Provider
+        value={{ gistId, setGistId, version, setVersion, saveDiagram: save }}
+      >
         <ControlPanel
           title={title}
           setTitle={setTitle}
