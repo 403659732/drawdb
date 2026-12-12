@@ -293,16 +293,23 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
     loadedIdRef.current = loadedDiagramId ?? null;
 
     const fetchDiagram = async (id) => {
+      // The backend is the shared source of truth when it is reachable: agents
+      // (drawdb-mcp) write there, so a stale local copy must not shadow it.
+      if (typeof cloudLoad === "function") {
+        try {
+          const cloudDiagram = await cloudLoad(id);
+          if (cloudDiagram) return { diagram: cloudDiagram, source: "cloud" };
+        } catch (err) {
+          console.warn("cloud load failed, using local copy:", err);
+        }
+      }
+
       const localDiagram = await db.diagrams
         .where("diagramId")
         .equals(id)
         .first();
       if (localDiagram) return { diagram: localDiagram, source: "local" };
 
-      if (typeof cloudLoad === "function") {
-        const cloudDiagram = await cloudLoad(id);
-        if (cloudDiagram) return { diagram: cloudDiagram, source: "cloud" };
-      }
       return { diagram: null, source: null };
     };
 

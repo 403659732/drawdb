@@ -328,7 +328,7 @@ export default function Versions({ open, title, setTitle }) {
                   </div>
                 }
                 description={`${t("committed_at")} ${DateTime.fromISO(
-                  r.committed_at,
+                  r.commited_at,
                 )
                   .setLocale(i18n.language)
                   .toLocaleString(DateTime.DATETIME_MED)}`}
